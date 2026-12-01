@@ -192,6 +192,47 @@ if has('clipboard')
     endif
 endif
 
+" SSH 連線時碰不到本機剪貼簿，改用 OSC 52 請終端機代寫
+function! s:TmuxPassthrough(seq) abort
+  return "\ePtmux;" . substitute(a:seq, "\e", "\e\e", 'g') . "\e\\"
+endfunction
+
+function! s:Osc52Copy(lines) abort
+  let osc = "\e]52;c;" . base64_encode(str2blob(a:lines)) . "\x07"
+  " 看不出 SSH 另一端有沒有 tmux，所以兩種都送：沒包的給終端機，包過的給 tmux
+  let seqs = [osc, s:TmuxPassthrough(osc)]
+  if !empty($TMUX)
+    call map(seqs, {_, seq -> s:TmuxPassthrough(seq)})
+  endif
+  call echoraw(join(seqs, ''))
+endfunction
+
+" pane 裡沒有 $SSH_CONNECTION 時問 tmux，它在 attach 時會更新 session 環境
+function! s:InSshSession() abort
+  if !empty($SSH_CONNECTION)
+    return 1
+  endif
+  if empty($TMUX)
+    return 0
+  endif
+  return system('tmux show-environment SSH_CONNECTION 2>/dev/null') =~# '^SSH_CONNECTION='
+endfunction
+
+function! s:Osc52OnYank() abort
+  if v:event.operator !=# 'y' || index(['', '+', '*'], v:event.regname) < 0
+    return
+  endif
+  " 整行模式多加一個空項目，結尾才有換行
+  call s:Osc52Copy(v:event.regcontents + (v:event.regtype ==# 'V' ? [''] : []))
+endfunction
+
+if exists('*base64_encode') && s:InSshSession()
+  augroup osc52_yank
+    au!
+    autocmd TextYankPost * call s:Osc52OnYank()
+  augroup END
+endif
+
 " color
 set background=dark             " Assume a dark background
 set termguicolors
