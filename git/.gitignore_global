@@ -22,3 +22,6 @@ __pycache__/
 .LSOverride
 
 **/.claude/settings.local.json
+
+#
+docs/maintenance
