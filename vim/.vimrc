@@ -226,7 +226,18 @@ function! s:Osc52OnYank() abort
   call s:Osc52Copy(v:event.regcontents + (v:event.regtype ==# 'V' ? [''] : []))
 endfunction
 
-if exists('*base64_encode') && s:InSshSession()
+let s:use_osc52 = exists('*base64_encode') && s:InSshSession()
+
+" 直接設定暫存器不會觸發 TextYankPost，要寫進剪貼簿的地方都走這裡
+function! s:CopyToClipboard(text) abort
+  let @+ = a:text
+  if s:use_osc52
+    call s:Osc52Copy([a:text])
+  endif
+  echo 'Copied: ' . a:text
+endfunction
+
+if s:use_osc52
   augroup osc52_yank
     au!
     autocmd TextYankPost * call s:Osc52OnYank()
@@ -665,11 +676,11 @@ nnoremap <silent> <Leader>mr :call <SID>ToggleMarkdownReadingMode()<CR>
 " Copy file path {{{
 " use '%:.' to get relative path from current working directory
 " copy relative file path to clipboard
-nnoremap <Leader>yf :let @+=expand('%:.')<CR>:echo 'Copied: ' . expand('%:.')<CR>
+nnoremap <silent> <Leader>yf :call <SID>CopyToClipboard(expand('%:.'))<CR>
 " copy file path:line to clipboard
-nnoremap <Leader>yl :let @+=expand('%:.') . ':' . line('.')<CR>:echo 'Copied: ' . expand('%:.') . ':' . line('.')<CR>
+nnoremap <silent> <Leader>yl :call <SID>CopyToClipboard(expand('%:.') . ':' . line('.'))<CR>
 " copy file path:startline-endline to clipboard
-vnoremap <Leader>yf :<C-u>let @+=expand('%:.') . ':' . line("'<") . '-' . line("'>")<CR>:echo 'Copied range'<CR>
+vnoremap <silent> <Leader>yf :<C-u>call <SID>CopyToClipboard(expand('%:.') . ':' . line("'<") . '-' . line("'>"))<CR>
 " }}}
 
 " enable autoread files changed on disk
