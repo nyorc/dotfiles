@@ -40,9 +40,3 @@ fi
 if type duf > /dev/null; then
     alias df='duf'
 fi
-
-# tmux
-if type tmux > /dev/null; then
-    alias txwork='txsession work'
-    alias txcli='txsession cli'
-fi
