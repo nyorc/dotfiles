@@ -19,8 +19,10 @@ dotfiles-git: ## Deploy git dotfiles
 	stow -v -t $$HOME git
 
 .PHONY: dotfiles-tmux
+# Create ~/.local/bin first, otherwise stow links the whole ~/.local into the repo
 dotfiles-tmux: ## Deploy tmux dotfiles
 	@echo "Deploy tmux dotfiles"
+	mkdir -p $$HOME/.local/bin
 	stow -v -t $$HOME tmux
 
 .PHONY: dotfiles-vim

@@ -1,0 +1,122 @@
+#!/usr/bin/env bash
+# Pick a project and go to its tmux session, creating the session if missing.
+# Works from `tmux display-popup -E` and from a plain shell outside tmux.
+set -euo pipefail
+
+for cmd in tmux fzf zoxide; do
+  if ! command -v "$cmd" &>/dev/null; then
+    echo "txproject: $cmd not found." >&2
+    sleep 1.5
+    exit 1
+  fi
+done
+
+# Sessions are named after their directory, dots included (`.dotfiles`). tmux
+# reads `.` in a target as the pane separator, so every target below is written
+# as `=name:`, which makes tmux take the whole name as the session.
+session_name_for() {
+  basename "$1"
+}
+
+session_path_of() {
+  tmux display-message -p -t "=$1:" '#{session_path}' 2>/dev/null
+}
+
+go_to_session() {
+  if [ -n "${TMUX:-}" ]; then
+    tmux switch-client -t "=$1:"
+  else
+    tmux attach-session -t "=$1:"
+  fi
+}
+
+# Row format: kind \t target \t display. kind is `s` (open session, target is
+# its name) or `d` (directory without a session, target is its path).
+format_row() {
+  local kind=$1 target=$2 mark=$3 name=$4 dir=$5
+  # Left unquoted with \~ because bash 3.2 keeps quotes or the backslash inside "..." and bash 4+ tilde-expands a bare ~.
+  dir=${dir/#"$HOME"/\~}
+  printf '%s\t%s\t%s %-28s %s\n' "$kind" "$target" "$mark" "$name" "$dir"
+}
+
+current=""
+[ -n "${TMUX:-}" ] && current=$(tmux display-message -p '#{session_name}' 2>/dev/null || true)
+
+rows=""
+current_row=""
+open_paths=$'\n'
+
+while IFS=$'\t' read -r _ name dir alerts; do
+  [ -n "$name" ] || continue
+  mark="*"
+  [ -n "$alerts" ] && mark="!"
+  row=$(format_row s "$name" "$mark" "$name" "$dir")$'\n'
+  # The current session goes last so that Enter on the first row goes back to
+  # the previously used session.
+  if [ "$name" = "$current" ]; then current_row=$row; else rows+=$row; fi
+  open_paths+="$dir"$'\n'
+done < <(
+  tmux list-sessions -F '#{session_activity}'$'\t''#{session_name}'$'\t''#{session_path}'$'\t''#{session_alerts}' 2>/dev/null \
+    | sort -t$'\t' -k1,1 -nr
+)
+rows+=$current_row
+
+while IFS= read -r dir; do
+  [ -n "$dir" ] || continue
+  case "$open_paths" in *$'\n'"$dir"$'\n'*) continue ;; esac
+  rows+=$(format_row d "$dir" " " "$(session_name_for "$dir")" "$dir")$'\n'
+done < <(zoxide query -l 2>/dev/null)
+
+if [ -z "$rows" ]; then
+  echo "txproject: no sessions and no zoxide directories." >&2
+  sleep 1.5
+  exit 0
+fi
+
+status=0
+selection=$(
+  printf '%s' "$rows" | fzf \
+    --delimiter=$'\t' \
+    --with-nth=3 \
+    --prompt="Project > " \
+    --pointer='▸' \
+    --header="  * open   ! open, has activity" \
+    --header-first \
+    --no-sort \
+    --reverse \
+    --info=inline \
+    --margin=1,2 \
+    --padding=0,1 \
+    --height=100%
+) || status=$?
+
+# fzf exits 1 for no match and 130 for Esc; anything else is a real failure.
+case "$status" in
+  0) ;;
+  1 | 130) exit 0 ;;
+  *)
+    echo "txproject: fzf failed (exit $status)." >&2
+    sleep 2
+    exit 1
+    ;;
+esac
+
+[ -z "$selection" ] && exit 0
+
+IFS=$'\t' read -r kind target _ <<< "$selection"
+
+if [ "$kind" = s ]; then
+  go_to_session "$target"
+  exit 0
+fi
+
+name=$(session_name_for "$target")
+parent=$(dirname "$target")
+# While another project owns the name, prefix one more parent directory.
+while tmux has-session -t "=$name:" 2>/dev/null && [ "$(session_path_of "$name")" != "$target" ]; do
+  name="$(session_name_for "$parent")_$name"
+  parent=$(dirname "$parent")
+done
+
+tmux has-session -t "=$name:" 2>/dev/null || tmux new-session -d -s "$name" -c "$target"
+go_to_session "$name"
