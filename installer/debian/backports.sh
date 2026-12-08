@@ -1,5 +1,5 @@
 #!/bin/bash
-# 說明：加入 Debian backports 套件來源，從 backports 安裝較新的 tmux
+# 說明：加入 Debian backports 套件來源，從 backports 安裝較新的 tmux 與 git
 
 set -e
 
@@ -10,9 +10,8 @@ if [ "$ID" != debian ] || [ -z "$CODENAME" ]; then
 fi
 BACKPORTS="$CODENAME-backports"
 
-# backports 的優先順序比 stable 低，只有用 -t 指定的套件會從這裡裝，其他套件不受影響
 echo "deb http://deb.debian.org/debian/ $BACKPORTS main" |
     sudo tee /etc/apt/sources.list.d/backports.list > /dev/null
 
 sudo apt update
-sudo apt install -y -t "$BACKPORTS" tmux
+sudo apt install -y -t "$BACKPORTS" tmux git
