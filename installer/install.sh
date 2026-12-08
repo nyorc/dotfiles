@@ -50,12 +50,14 @@ describe() {
 
 show_usage() {
     echo "Usage: $0 <target>...（目前平台：${PLATFORM}）"
-    printf "  %-6s %s\n" all "${ALL_TARGETS[*]}"
-    for script in "$PLATFORM_DIR"/*.sh; do
-        local target
-        target=$(basename "$script" .sh)
-        printf "  %-6s %s\n" "$target" "$(describe "$target")"
-    done
+    {
+        printf "  %s\t%s\n" all "${ALL_TARGETS[*]}"
+        for script in "$PLATFORM_DIR"/*.sh; do
+            local target
+            target=$(basename "$script" .sh)
+            printf "  %s\t%s\n" "$target" "$(describe "$target")"
+        done
+    } | column -t -s $'\t'
 }
 
 if [ $# -eq 0 ]; then
